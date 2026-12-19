@@ -91,10 +91,8 @@ class MlbClient:
         if not stats:
             return []
         splits = stats[0].get("splits", [])
-        # Most APIs return oldest-first; sort to be safe.
-        splits.sort(key=lambda s: s.get("date", ""), reverse=True)
-        # Starts only (IP > 0 as starter is close enough; API has `isStarter` in some contexts)
-        return splits[:n]
+        starts = [split for split in splits if (split.get("stat") or {}).get("gamesStarted") in (1, "1")]
+        return sorted(starts, key=lambda split: split.get("date") or "", reverse=True)[:n]
 
     async def pitcher_splits(self, person_id: int, season: int) -> dict:
         """Return splits vs LHB / RHB.

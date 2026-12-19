@@ -10,7 +10,7 @@ The score itself is a weighted average of four components:
 
 * Pitcher skill from current season stats (35%)
 * Opponent offense against the pitcher's throwing hand (30%)
-* Recent form from the last five starts (20%)
+* Recent form from the last five starts (20%), using total earned runs, hits, walks, strikeouts, and pitching outs to compute ERA, WHIP, and K/9 across those starts
 * Ballpark factor and home or road (15%)
 
 There are a few additional views:

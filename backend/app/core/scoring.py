@@ -122,22 +122,43 @@ def environment_score(park: dict, is_home: bool) -> tuple[float, dict]:
     }
 
 
+def _pitching_outs(stat: dict) -> int | None:
+    outs = str(stat.get("outs", ""))
+    if outs.isdecimal():
+        return int(outs)
+
+    # MLB encodes .1 and .2 as outs, not tenths of an inning.
+    whole, _, partial = str(stat.get("inningsPitched", "")).partition(".")
+    if whole.isdecimal() and partial in ("", "0", "1", "2"):
+        return int(whole) * 3 + int(partial or "0")
+    return None
+
+
 def recent_form_score(last_n: list[dict]) -> tuple[float, dict]:
-    """Composite of the pitcher's last few starts. Hot > cold."""
-    if not last_n:
+    """Score the aggregate pitching line for the most recent starts."""
+    total_outs = earned_runs = baserunners = strikeouts = starts_used = 0
+    for game in last_n:
+        stat = game.get("stat") or game
+        outs = _pitching_outs(stat)
+        counts = tuple(
+            str(stat.get(key, ""))
+            for key in ("earnedRuns", "hits", "baseOnBalls", "strikeOuts")
+        )
+        if outs is None or not all(value.isdecimal() for value in counts):
+            continue
+        runs, hits, walks, ks = map(int, counts)
+        total_outs += outs
+        earned_runs += runs
+        baserunners += hits + walks
+        strikeouts += ks
+        starts_used += 1
+
+    if not total_outs:
         return 50.0, {"starts_used": 0}
 
-    eras, whips, ks, ips = [], [], [], []
-    for g in last_n:
-        stat = g.get("stat") or g
-        eras.append(_f(stat, "era",  default=LEAGUE["era"]))
-        whips.append(_f(stat, "whip", default=LEAGUE["whip"]))
-        ks.append(_f(stat, "strikeOuts"))
-        ips.append(_f(stat, "inningsPitched"))
-
-    avg_era  = sum(eras) / len(eras)
-    avg_whip = sum(whips) / len(whips)
-    k_per_9  = (sum(ks) * 9 / sum(ips)) if sum(ips) > 0 else 0
+    avg_era = earned_runs * 27 / total_outs
+    avg_whip = baserunners * 3 / total_outs
+    k_per_9 = strikeouts * 27 / total_outs
 
     s_era  = 50 - (avg_era  - LEAGUE["era"])  * 9.0
     s_whip = 50 - (avg_whip - LEAGUE["whip"]) * 100.0
@@ -145,7 +166,7 @@ def recent_form_score(last_n: list[dict]) -> tuple[float, dict]:
 
     score = _clamp(0.5 * s_era + 0.25 * s_whip + 0.25 * s_k)
     return score, {
-        "starts_used": len(last_n),
+        "starts_used": starts_used,
         "last_era": round(avg_era, 2),
         "last_whip": round(avg_whip, 2),
         "last_k9": round(k_per_9, 1),
